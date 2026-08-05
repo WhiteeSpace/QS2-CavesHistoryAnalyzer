@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Caves history analyzer</title>
+  <meta name="description" content="Caves history analyzer - Compact cave runs & 48h market trade history dashboard.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div class="app-container">
+
+    <!-- Compact Toolbar Header & Control Panel -->
+    <header class="toolbar-card">
+      <div class="toolbar-header">
+        <div>
+          <span class="app-title">Caves history analyzer</span>
+          <span class="app-subtitle" style="margin-left: 0.75rem;">Cave Runs & 48-Hour Market Trade Averages</span>
+        </div>
+        <span class="badge-tag" id="apiStatusBadge">API Disconnected</span>
+      </div>
+
+      <div class="toolbar-controls">
+        
+        <!-- API Key Input -->
+        <div class="input-wrapper">
+          <input type="password" id="apiKeyInput" class="input-custom input-key" placeholder="API Key..." autocomplete="off">
+          <button class="btn-toggle-eye" id="btnToggleEye" title="Toggle Key Visibility">Show</button>
+        </div>
+
+        <label style="font-size: 0.78rem; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 0.25rem;">
+          <input type="checkbox" id="rememberKey" checked> Save
+        </label>
+
+        <!-- Scope Selection -->
+        <div class="radio-group">
+          <div class="radio-btn active" data-scope="1">All Caves</div>
+          <div class="radio-btn" data-scope="2">By Count</div>
+          <div class="radio-btn" data-scope="3">Timeframe</div>
+        </div>
+
+        <!-- Count Sub-control -->
+        <div class="hidden" id="countControl">
+          <input type="number" id="countInput" class="input-custom" style="width: 80px;" value="20" min="1" max="100" title="Number of caves">
+        </div>
+
+        <!-- Timeframe Sub-control -->
+        <div class="hidden" id="timeframeControl">
+          <select id="timeframeSelect" class="select-custom">
+            <option value="12">Last 12h</option>
+            <option value="24" selected>Last 24h</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+
+        <div class="hidden" id="customTimeframeControl">
+          <input type="number" id="customTimeframeInput" class="input-custom" style="width: 70px;" value="24" min="1" max="24" placeholder="Hours">
+        </div>
+
+        <!-- Recipe Filter -->
+        <select id="recipeSelect" class="select-custom">
+          <option value="ALL">All Cave Recipes</option>
+        </select>
+
+        <!-- Analyze Action Button -->
+        <button class="btn-action" id="btnFetchData">
+          <span id="loadingSpinner" class="spinner hidden"></span>
+          <span>Analyze Data</span>
+        </button>
+
+      </div>
+
+      <!-- Scope Warning Note -->
+      <div class="warning-note" id="scopeWarning">
+        Note: If all 100 caves are analyzed, the data may not be fully accurate because only the last 24 hours are stored in history by Queslar servers.
+      </div>
+    </header>
+
+    <!-- Global Status Banner -->
+    <div id="statusMessage" class="hidden status-banner"></div>
+
+    <!-- Main High-Density Dashboard -->
+    <main id="dashboard" class="hidden" style="display: flex; flex-direction: column; gap: 0.85rem;">
+
+      <!-- Compact KPI Row (Single Line) -->
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <span class="kpi-label">Analyzed Caves</span>
+          <span class="kpi-val" id="kpiCaves">0</span>
+          <span class="kpi-desc" id="scopeBadge">All Caves</span>
+        </div>
+
+        <div class="kpi-box kpi-diamond">
+          <span class="kpi-label">Total Diamonds</span>
+          <span class="kpi-val" id="kpiDiamonds">0</span>
+          <span class="kpi-desc">Total drops</span>
+        </div>
+
+        <div class="kpi-box kpi-gold">
+          <span class="kpi-label">Fighter Gold</span>
+          <span class="kpi-val" id="kpiGold">0</span>
+          <span class="kpi-desc">Gold drops</span>
+        </div>
+
+        <div class="kpi-box kpi-recipe">
+          <span class="kpi-label">All Recipes</span>
+          <span class="kpi-val" id="kpiRecipes">0</span>
+          <span class="kpi-desc">Recipe drops</span>
+        </div>
+
+        <div class="kpi-box kpi-gold" style="grid-column: span 2;">
+          <span class="kpi-label">Est. Total Value (48h Market)</span>
+          <span class="kpi-val" id="kpiEstValue">~0 Gold</span>
+          <span class="kpi-desc" id="kpiEstSub">Recipes: ~0 | Diamonds: ~0</span>
+        </div>
+
+        <div class="kpi-box kpi-deaths">
+          <span class="kpi-label">Total Deaths</span>
+          <span class="kpi-val" id="kpiDeaths">0 (0%)</span>
+          <span class="kpi-desc">Failures</span>
+        </div>
+
+        <div class="kpi-box">
+          <span class="kpi-label">Tracked Time</span>
+          <span class="kpi-val" id="kpiTime">0h 0m</span>
+          <span class="kpi-desc" style="color: var(--color-time);">Est. duration</span>
+        </div>
+      </div>
+
+      <!-- 2-Column Split Layout -->
+      <div class="dashboard-grid">
+        
+        <!-- Left Column: Market Breakdown & House Upgrades -->
+        <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+          
+          <!-- Dropped Items & Recipes Breakdown -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Dropped Items & Recipes Breakdown (48h Market Averages)</span>
+            </div>
+            <div class="table-wrapper">
+              <table class="table-dense">
+                <thead>
+                  <tr>
+                    <th>Item / Recipe</th>
+                    <th>Count</th>
+                    <th>48h Buy Avg</th>
+                    <th>48h Sell Avg</th>
+                    <th>48h Trade Avg</th>
+                    <th>Est. Total Value</th>
+                  </tr>
+                </thead>
+                <tbody id="itemBreakdownBody">
+                  <!-- Dynamically populated -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Cave House Upgrades (Horizontal Pills) -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Cave House Upgrades</span>
+              <span class="badge-tag" id="houseTotalBadge">0 Upgrades</span>
+            </div>
+            <div class="card-body">
+              <div class="house-flex" id="houseGrid">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right Column: Depth Yields, Rarity Breakdown & Exit Reasons -->
+        <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+          
+          <!-- Average Drops per Depth -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Average Drops per Depth</span>
+            </div>
+            <div class="table-wrapper">
+              <table class="table-dense">
+                <thead>
+                  <tr>
+                    <th>Depth</th>
+                    <th>Diamonds / Run</th>
+                    <th>Recipes / Run</th>
+                    <th>Runs</th>
+                  </tr>
+                </thead>
+                <tbody id="depthDropsBody">
+                  <!-- Dynamically populated -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Rarity Summary -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Rarity Breakdown & 24h Averages</span>
+            </div>
+            <div class="table-wrapper">
+              <table class="table-dense">
+                <thead>
+                  <tr>
+                    <th>Rarity</th>
+                    <th>Runs</th>
+                    <th>Deaths</th>
+                    <th>24h Dia Avg</th>
+                    <th>24h Rec Avg</th>
+                  </tr>
+                </thead>
+                <tbody id="rarityDropsBody">
+                  <!-- Dynamically populated -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Exit Reasons -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Exit Reasons</span>
+            </div>
+            <div class="card-body" id="exitReasonsContainer">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </main>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
